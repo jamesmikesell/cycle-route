@@ -5,7 +5,9 @@ if [ -z "$(git status --porcelain)" ]; then
   git checkout -d
 
   rm -rf docs
-  npm run build:pages
+  version="$(git rev-parse --short HEAD)-$(date +%m%d%y%H%M)"
+
+  VITE_APP_VERSION="$version" npm run build:pages
 
   git add -A
   git commit -m "build(deploy): deploying "$(git rev-parse --short HEAD)

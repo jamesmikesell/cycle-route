@@ -62,7 +62,11 @@ function save() {
 
 const map = L.map('map', { zoomControl: false, tapHold: false, preferCanvas: true, maxZoom: 19, minZoom: 3 })
   .setView(settings.center, settings.zoom);
-map.attributionControl.setPrefix(false);
+const versionLabel = document.createElement('span');
+versionLabel.className = 'app-version';
+const version = import.meta.env.DEV ? '0' : (import.meta.env.VITE_APP_VERSION || '0');
+versionLabel.textContent = `Version ${version}`;
+map.attributionControl.setPrefix(versionLabel.outerHTML);
 map.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ position: 'bottomleft', imperial: true, metric: false }).addTo(map);

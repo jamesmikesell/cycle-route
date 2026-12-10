@@ -108,6 +108,7 @@ h2 { font: 800 1.14rem Manrope, system-ui, sans-serif; letter-spacing: -.025em; 
 .home-map { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; }
 .leaflet-container .leaflet-control-attribution { color: var(--muted); background: var(--panel); }
 .leaflet-container .leaflet-control-attribution a { color: var(--accent); }
+.app-version { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .leaflet-control-scale-line { background: var(--panel); color: var(--text); border-color: var(--muted); text-shadow: none; }
 .map-hint, .map-legend, .snap-control, .map-loading, .location-status { position: absolute; z-index: 500; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
 .map-hint { display: flex; align-items: center; gap: 8px; border-radius: 24px; left: 18px; top: 18px; padding: 8px 14px; font-size: .85rem; font-weight: 700; }

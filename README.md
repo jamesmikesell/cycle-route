@@ -15,6 +15,14 @@ Open the URL printed by Vite, normally http://localhost:5173. Vite refreshes the
 
 Run `npm run build` and publish the contents of `dist/` to any static host. Use `npm run preview` to check the build locally. The app uses public map, routing and traffic services directly from the browser. It does not require an application server, account, or API key.
 
+## Publish to GitHub Pages
+
+1. Run `npm run build:pages` to generate the site in `docs/`.
+2. Commit and push the generated `docs/` folder on your publishing branch.
+3. In the GitHub repository, open **Settings → Pages**. Select **Deploy from a branch**, choose that branch and **/docs**, then save.
+
+Rebuild and commit `docs/` when publishing app changes. [GitHub Pages publishing options](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
 ## Traffic and routing
 
 - [PennDOT Traffic Information Repository](https://gis.penndot.pa.gov/TIRe) and the [PennDOT roadway traffic service](https://gis.penndot.pa.gov/gis/rest/services/opendata/roadwaytraffic/MapServer/0) supply Pennsylvania AADT. [FHWA HPMS](https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/HPMS_National_2024_FullJoin_FHWA/FeatureServer) supplies the 2024 nationwide snapshot. Both rates are AADT divided by 1,440 minutes. Displayed values are day-long averages.

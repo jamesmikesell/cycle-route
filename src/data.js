@@ -1,5 +1,6 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { cachedTraffic } from './traffic-cache.js';
 import stateBounds from './state-bounds.json' with { type: 'json' };
 
 export const sources = {
@@ -57,7 +58,16 @@ async function queryAgency(source, bbox, signal, state) {
   return roads;
 }
 
-export async function agencyRoads(source, bbox, signal) {
+export function agencyRoads(source, bbox, signal) {
+  // Use stable bounds when the same map center is restored after a refresh.
+  const bounds = bbox.split(',').map((value, index) => {
+    const edge = index < 2 ? Math.floor : Math.ceil;
+    return edge(Number(value) * 1e5) / 1e5;
+  }).join(',');
+  return cachedTraffic(['agency', source.url, bounds], signal, () => downloadAgencyRoads(source, bounds, signal));
+}
+
+async function downloadAgencyRoads(source, bbox, signal) {
   if (!source.byState) return queryAgency(source, bbox, signal);
   const [west, south, east, north] = bbox.split(',').map(Number);
   // Constrain national queries to the indexed state IDs in the viewport.
@@ -68,26 +78,23 @@ export async function agencyRoads(source, bbox, signal) {
   return (await Promise.all(states.map(state => queryAgency(source, bbox, signal, state)))).flat();
 }
 
-const tileCache = new Map();
-
-async function bikeTile(x, y, z, signal) {
-  const key = `${z}/${x}/${y}`;
-  if (tileCache.has(key)) return tileCache.get(key);
-  const response = await fetch(`https://www.mybiketraffic.com/proxdata/allhours/${key}.pbf?v=20260720v2`, { signal });
-  if (response.status === 404 || response.status === 204) return [];
-  if (!response.ok) throw new Error(`Tile failed (${response.status})`);
-  const layer = new VectorTile(new PbfReader(await response.arrayBuffer())).layers.traffic;
-  const roads = [];
-  for (let i = 0; i < (layer?.length ?? 0); i++) {
-    const feature = layer.feature(i).toGeoJSON(x, y, z);
-    const { total_pass_count: passes, total_minutes: minutes } = feature.properties;
-    if (Number.isFinite(passes) && passes >= 0 && Number.isFinite(minutes) && minutes > 0) {
-      roads.push({ ...feature, rate: passes / minutes });
+function bikeTile(x, y, z, signal) {
+  const url = `https://www.mybiketraffic.com/proxdata/allhours/${z}/${x}/${y}.pbf?v=20260720v2`;
+  return cachedTraffic(['bike-tile', url], signal, async () => {
+    const response = await fetch(url, { signal });
+    if (response.status === 404 || response.status === 204) return [];
+    if (!response.ok) throw new Error(`Tile failed (${response.status})`);
+    const layer = new VectorTile(new PbfReader(await response.arrayBuffer())).layers.traffic;
+    const roads = [];
+    for (let i = 0; i < (layer?.length ?? 0); i++) {
+      const feature = layer.feature(i).toGeoJSON(x, y, z);
+      const { total_pass_count: passes, total_minutes: minutes } = feature.properties;
+      if (Number.isFinite(passes) && passes >= 0 && Number.isFinite(minutes) && minutes > 0) {
+        roads.push({ ...feature, rate: passes / minutes });
+      }
     }
-  }
-  tileCache.set(key, roads);
-  if (tileCache.size > 80) tileCache.delete(tileCache.keys().next().value);
-  return roads;
+    return roads;
+  });
 }
 
 function visibleTiles(map, maxZoom, load) {
@@ -107,32 +114,32 @@ export function bikeRoads(map, signal) {
   return visibleTiles(map, 13, (x, y, z) => bikeTile(x, y, z, signal));
 }
 
-let roadTemplate;
 const publicRoadClasses = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'residential', 'unclassified', 'living_street']);
-const publicRoadCache = new Map();
 
 export async function publicRoads(map, signal) {
-  if (!roadTemplate) {
-    const metadata = await (await request('https://tiles.openfreemap.org/planet', signal)).json();
-    roadTemplate = metadata.tiles[0];
-  }
+  const catalog = 'https://tiles.openfreemap.org/planet';
+  const roadTemplate = await cachedTraffic(['road-catalog', catalog], signal, async () => {
+    const metadata = await (await request(catalog, signal)).json();
+    const template = metadata.tiles?.[0];
+    if (typeof template !== 'string') throw new Error('Invalid road tile catalog');
+    return template;
+  });
 
-  return visibleTiles(map, 14, async (x, y, z) => {
+  return visibleTiles(map, 14, (x, y, z) => {
     const url = roadTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-    if (publicRoadCache.has(url)) return publicRoadCache.get(url);
-    const response = await request(url, signal);
-    const layer = new VectorTile(new PbfReader(await response.arrayBuffer())).layers.transportation;
-    const roads = [];
-    for (let i = 0; i < (layer?.length ?? 0); i++) {
-      const feature = layer.feature(i);
-      const { class: roadClass, access, subclass } = feature.properties;
-      if (publicRoadClasses.has(roadClass) && access !== 'private' && access !== 'no' && subclass !== 'service') {
-        roads.push(feature.toGeoJSON(x, y, z));
+    return cachedTraffic(['road-tile', url], signal, async () => {
+      const response = await request(url, signal);
+      const layer = new VectorTile(new PbfReader(await response.arrayBuffer())).layers.transportation;
+      const roads = [];
+      for (let i = 0; i < (layer?.length ?? 0); i++) {
+        const feature = layer.feature(i);
+        const { class: roadClass, access, subclass } = feature.properties;
+        if (publicRoadClasses.has(roadClass) && access !== 'private' && access !== 'no' && subclass !== 'service') {
+          roads.push(feature.toGeoJSON(x, y, z));
+        }
       }
-    }
-    publicRoadCache.set(url, roads);
-    if (publicRoadCache.size > 80) publicRoadCache.delete(publicRoadCache.keys().next().value);
-    return roads;
+      return roads;
+    });
   });
 }
 

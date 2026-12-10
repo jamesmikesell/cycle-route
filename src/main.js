@@ -3,14 +3,13 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources, sourcesInView, trafficLayerOrder } from './data.js';
 import { missingCoverage } from './coverage.js';
+import { routeElevation, showElevation } from './elevation.js';
 import { roadInspection } from './road-inspection.js';
 import { formatRate, ratePosition, sliderRate, trafficColor, updateLegend } from './traffic-scale.js';
 
 const $ = id => document.getElementById(id);
 const icons = {
   bike: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 10h6l3.5 7M9 10l3 7H5.5M14 6h3l1.5 11M7 10h4"/>',
-  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
-  layers: '<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   moon: '<path d="M20.5 14.1A8.6 8.6 0 0 1 9.9 3.5 8.7 8.7 0 1 0 20.5 14.1Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
   route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/>',
@@ -110,6 +109,11 @@ const tiles = {
   street: L.tileLayer(import.meta.env.VITE_STREET_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     className: 'street-tiles',
   }),
+  topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    maxNativeZoom: 17,
+    className: 'street-tiles',
+    attribution: 'DEM &copy; SRTM, map style &copy; <a href="https://opentopomap.org/">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>)',
+  }),
   satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     attribution: 'Imagery &copy; Esri, Vantor, Earthstar Geographics and the GIS User Community',
   }),
@@ -123,12 +127,12 @@ function updateAppearance() {
     baseLayer?.remove();
     baseLayer = nextLayer.addTo(map);
   }
-  for (const id of ['street', 'satellite']) $(id).setAttribute('aria-pressed', settings.base === id);
+  for (const id of Object.keys(tiles)) $(id).setAttribute('aria-pressed', settings.base === id);
   $('theme').innerHTML = icon(settings.dark ? 'sun' : 'moon');
   $('theme').setAttribute('aria-pressed', settings.dark);
 }
 
-for (const id of ['street', 'satellite']) {
+for (const id of Object.keys(tiles)) {
   $(id).addEventListener('click', () => {
     settings.base = id;
     updateAppearance();
@@ -332,16 +336,18 @@ $('snap').addEventListener('change', () => {
 function updatePointHint() {
   $('clear').disabled = !waypoints.length;
   $('map-hint').textContent = !waypoints.length ? 'Click or tap to set your start'
-    : waypoints.length >= 20 ? '20 point limit reached'
     : settings.snap ? 'Click or tap to add a road point' : 'Click or tap to add a straight leg';
 }
 
 function renderPoints() {
   markers.clearLayers();
   waypoints.forEach((waypoint, index) => {
-    const label = index === 0 ? 'Start point' : index === waypoints.length - 1 ? 'End point' : `Route point ${index + 1}`;
+    const isStart = index === 0;
+    const isEnd = !isStart && index === waypoints.length - 1;
+    const label = isStart ? 'Start point' : isEnd ? 'End point' : `Route point ${index + 1}`;
+    const type = isStart ? 'start' : isEnd ? 'end' : 'via';
     const marker = L.marker(waypoint.point, {
-      icon: L.divIcon({ className: 'point-marker', iconSize: [24, 24] }),
+      icon: L.divIcon({ className: `point-marker point-${type}`, html: isStart ? 'S' : isEnd ? 'E' : '', iconSize: [28, 28] }),
       draggable: true, title: label, alt: label,
     }).addTo(markers);
     marker.getElement().setAttribute('aria-label', label);
@@ -371,6 +377,9 @@ function updateRoute() {
   activeRoute = null;
   routeLayer.clearLayers();
   $('download').disabled = true;
+  $('elevation').hidden = true;
+  $('elevation-chart').setAttribute('hidden', '');
+  $('elevation-credit').hidden = true;
   $('route-status').textContent = waypoints.length >= 2 ? 'Building your route…' : '';
   if (waypoints.length >= 2) routeTimer = setTimeout(drawRoute, 425);
 }
@@ -382,14 +391,15 @@ async function buildRoute(points, signal) {
   for (let i = 1; i < points.length;) {
     if (!points[i].snap) {
       const coordinates = [points[i - 1], points[i]].map(({ point }) => [point.lat, point.lng]);
-      sections.push({ coordinates, straight: true });
+      sections.push({ coordinates, straight: true, endIndex: i });
       hasStraightLeg = true;
       i++;
       continue;
     }
 
     let end = i + 1;
-    while (end < points.length && points[end].snap) end++;
+    // Valhalla accepts ten locations per request. The boundary point starts the next batch.
+    while (end < points.length && end - i < 9 && points[end].snap) end++;
     const run = points.slice(i - 1, end).map(({ point }) => point);
     const key = JSON.stringify(run);
     let route = routedRuns.get(key);
@@ -398,7 +408,8 @@ async function buildRoute(points, signal) {
       if (routedRuns.size >= 20) routedRuns.delete(routedRuns.keys().next().value);
       routedRuns.set(key, route);
     }
-    for (const coordinates of route.legs) sections.push({ coordinates, straight: false });
+    if (route.legs.length !== run.length - 1) throw new Error('Routing service returned incomplete legs');
+    route.legs.forEach((coordinates, index) => sections.push({ coordinates, straight: false, endIndex: i + index }));
     seconds += route.seconds;
     i = end;
   }
@@ -410,7 +421,7 @@ async function buildRoute(points, signal) {
     const previous = connected.at(-1)?.coordinates.at(-1);
     const first = section.coordinates[0];
     if (previous && map.distance(previous, first) > 0) {
-      connected.push({ coordinates: [previous, first], straight: true });
+      connected.push({ coordinates: [previous, first], straight: true, endIndex: section.endIndex });
       meters += map.distance(previous, first);
     }
     connected.push(section);
@@ -428,11 +439,17 @@ async function drawRoute() {
     const route = await buildRoute([...waypoints], AbortSignal.any([signal, AbortSignal.timeout(20000)]));
     if (signal.aborted) return;
     activeRoute = route;
-    for (const { coordinates, straight } of route.sections) {
+    for (const { coordinates, straight, endIndex } of route.sections) {
       L.polyline(coordinates, { pane: 'route', color: '#fff9fc', weight: 8, interactive: false }).addTo(routeLayer);
       L.polyline(coordinates, {
         pane: 'route', color: '#7044ca', weight: 5, dashArray: straight ? '7 7' : null, interactive: false,
       }).addTo(routeLayer);
+      const hitArea = L.polyline(coordinates, {
+        pane: 'route', weight: 19, opacity: 0, bubblingMouseEvents: false,
+      }).addTo(routeLayer);
+      hitArea.on('click', event => {
+        if (!inspection.wasLongPress()) insertPoint(coordinates, event.layerPoint, endIndex);
+      });
     }
     const minutes = Math.max(1, Math.round(route.seconds / 60));
     const duration = minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : `${minutes} min`;
@@ -440,13 +457,48 @@ async function drawRoute() {
       ? `${number.format(route.miles)} mi · includes straight legs`
       : `${number.format(route.miles)} mi · about ${duration}`;
     $('download').disabled = false;
+    loadElevation(route, signal);
   } catch {
     if (!signal.aborted) $('route-status').textContent = 'Could not create a route. Move a point and try again.';
   }
 }
 
+async function loadElevation(route, signal) {
+  $('elevation').hidden = false;
+  $('route-ascent').textContent = 'Loading elevation…';
+  try {
+    const result = await routeElevation(route.legs, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+    if (signal.aborted) return;
+    showElevation($('elevation-chart'), $('route-ascent'), result);
+    $('elevation-chart').removeAttribute('hidden');
+    $('elevation-credit').hidden = false;
+  } catch {
+    if (!signal.aborted) $('route-ascent').textContent = 'Elevation unavailable';
+  }
+}
+
+function insertPoint(coordinates, click, endIndex) {
+  const projected = coordinates.map(point => map.latLngToLayerPoint(point));
+  let nearest;
+  let distance = Infinity;
+  for (let i = 1; i < projected.length; i++) {
+    const point = L.LineUtil.closestPointOnSegment(click, projected[i - 1], projected[i]);
+    const offset = point.distanceTo(click);
+    if (offset < distance) {
+      nearest = point;
+      distance = offset;
+    }
+  }
+  if (!nearest) return;
+  inspection.clear();
+  waypoints.splice(endIndex, 0, {
+    point: map.layerPointToLatLng(nearest).wrap(),
+    snap: waypoints[endIndex].snap,
+  });
+  updateRoute();
+}
+
 function addPoint(point) {
-  if (waypoints.length >= 20) return;
   inspection.clear();
   waypoints.push({ point: point.wrap(), snap: settings.snap });
   updateRoute();

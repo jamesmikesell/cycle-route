@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quiet Miles — Bike route planner</title>
   <meta name="description" content="Find quieter roads for your next bike ride. Compare traffic counts, plan a route on the map, and download it as a GPX file.">
-  <link rel="icon" href="%BASE_URL%favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" sizes="any">
-  <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" sizes="180x180">
+  <link rel="icon" href="%BASE_URL%favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="%BASE_URL%favicon.svg?v=2" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png?v=2" sizes="180x180">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Quiet Miles">
   <meta property="og:title" content="Quiet Miles — Bike route planner">
@@ -25,8 +25,9 @@
     <div class="brand"><span class="brand-icon" data-icon="bike"></span><div><h1>Quiet Miles</h1><p>BIKE ROUTE PLANNER</p></div></div>
     <div class="header-actions">
       <div class="segments" aria-label="Map style" role="group">
-        <button id="street" type="button"><span data-icon="map"></span>Map</button>
-        <button id="satellite" type="button"><span data-icon="layers"></span>Satellite</button>
+        <button id="street" type="button">Map</button>
+        <button id="topo" type="button">Topo</button>
+        <button id="satellite" type="button">Satellite</button>
       </div>
       <button id="theme" class="icon-button" type="button" aria-label="Toggle dark mode"></button>
     </div>
@@ -35,8 +36,16 @@
     <aside class="sidebar" aria-label="Route and traffic controls">
       <section class="route-section">
         <div class="section-heading"><span class="section-icon" data-icon="route"></span><h2>Plan your ride</h2><button id="clear" class="link-button" type="button" disabled>Clear</button></div>
-        <p class="section-intro">Click or tap the map to add points. Drag a point to move it, or select it to remove it.</p>
+        <p class="section-intro">Click the map to add points or click the route to insert one. Drag points to move them.</p>
         <p id="route-status" class="route-status" role="status"></p>
+        <section id="elevation" class="route-elevation" hidden aria-labelledby="elevation-heading">
+          <div class="elevation-heading">
+            <h3 id="elevation-heading">Elevation profile</h3>
+            <strong id="route-ascent" role="status"></strong>
+          </div>
+          <svg id="elevation-chart" viewBox="0 0 320 120" role="img" hidden></svg>
+          <small id="elevation-credit" hidden>Terrain estimate · <a href="https://open-meteo.com/en/docs/elevation-api">Open-Meteo / Copernicus DEM</a></small>
+        </section>
         <button id="download" class="primary" type="button" disabled><span data-icon="download"></span>Download GPX</button>
       </section>
       <section class="traffic-section">

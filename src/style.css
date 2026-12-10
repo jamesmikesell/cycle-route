@@ -181,3 +181,26 @@ h2 { font: 800 1.14rem Manrope, system-ui, sans-serif; letter-spacing: -.025em; 
   .map-legend { width: 157px; right: 12px; }
 }
 [data-theme="dark"] .street-tiles { filter: invert(.92) hue-rotate(180deg) saturate(.7) brightness(.85); }
+
+.sidebar .route-elevation { margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); }
+.elevation-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.elevation-heading h3, #route-ascent { font-size: .85rem; }
+#route-ascent { color: var(--accent); }
+#elevation-chart { display: block; width: 100%; margin: 5px 0 0; overflow: visible; }
+#elevation-chart[hidden] { display: none; }
+#elevation-chart text { fill: var(--muted); font-size: 11px; }
+.elevation-grid { fill: none; stroke: var(--line); }
+.elevation-area { fill: var(--accent); fill-opacity: .15; }
+.elevation-trace { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#elevation-credit { color: var(--muted); font-size: .72rem; }
+#elevation-credit a { color: inherit; }
+.point-marker.point-start, .point-marker.point-end {
+  color: #fff; border: 2px solid #fff; border-radius: 50%;
+  box-shadow: var(--shadow); font-size: .82rem; font-weight: 800;
+}
+.point-marker.point-start { background: #226449; }
+.point-marker.point-end { background: #a12f47; border-radius: 7px; }
+.point-marker.point-start::before, .point-marker.point-end::before { content: none; }
+@media (max-width: 360px) {
+  .brand-icon { display: none; }
+}

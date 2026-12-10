@@ -1,6 +1,6 @@
 # Quiet Miles
 
-Quiet Miles is a browser-based bike route planner. It opens near Lancaster, Pennsylvania. Click the map to add a start and destination, then add intermediate stops as needed. Drag a map dot to move it, or select the dot and choose **Delete point**. Switch **Snap to roads** off to draw the next leg as a straight line. Turn it on again to resume routing along roads. Each leg keeps the mode chosen when its endpoint was added. Download the resulting track with **Download GPX**.
+Quiet Miles is a browser-based bike route planner. It opens near Lancaster, Pennsylvania. Click the map to add a start and destination, then add intermediate stops as needed. Drag a map dot to move it, or select the dot and choose **Delete point**. Switch **Snap to roads** off to draw the next leg as a straight line. Turn it on again to resume routing along roads. Each leg keeps the mode chosen when its endpoint was added. Click an existing route line to insert a point in that leg and keep its routing mode. Download the resulting track with **Download GPX**.
 
 ## Run locally
 
@@ -33,5 +33,6 @@ Rebuild and commit `docs/` when publishing app changes. [GitHub Pages publishing
 - Dashed roads show where [OpenStreetMap road geometry via OpenFreeMap](https://openfreemap.org/) has no nearby, similarly aligned count in the loaded sources. Matching is approximate, particularly around parallel roads and divided highways. The color legend and range sliders use a logarithmic scale with finer steps below one vehicle per minute. Hover or long-press to inspect a road, including roads outside the selected range. The no-count layer has its own visibility switch.
 - [Valhalla](https://valhalla.github.io/valhalla/start/introduction/) generates road-preferred bicycle routes from your waypoints. The routing profile can use suitable bike paths where they connect the route. Traffic filters control what you see on the map. Use waypoints to guide the route toward the roads you prefer.
 - Traffic counts and road coverage are cached in the browser for 24 hours. Refreshing the same map view reuses the cached data. New map areas and expired entries are fetched as needed.
+- The **Topo** basemap shows terrain and contour lines from [OpenTopoMap](https://opentopomap.org/). The route profile and estimated total ascent use [Open-Meteo’s Copernicus DEM elevation data](https://open-meteo.com/en/docs/elevation-api).
 - The browser remembers your map position, map style, theme, snapping mode, traffic sources and filter range. Waypoints are kept for the current page session.
 - State query bounds are derived from [U.S. Census cartographic boundaries via US Atlas](https://github.com/topojson/us-atlas).

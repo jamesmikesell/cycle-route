@@ -1,0 +1,447 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import './style.css';
+import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources } from './data.js';
+import { missingCoverage } from './coverage.js';
+import { roadInspection } from './road-inspection.js';
+import { formatRate, ratePosition, sliderRate, trafficColor, updateLegend } from './traffic-scale.js';
+
+const $ = id => document.getElementById(id);
+const icons = {
+  bike: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 10h6l3.5 7M9 10l3 7H5.5M14 6h3l1.5 11M7 10h4"/>',
+  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  moon: '<path d="M20.5 14.1A8.6 8.6 0 0 1 9.9 3.5 8.7 8.7 0 1 0 20.5 14.1Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+  route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/>',
+  download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  traffic: '<path d="M5 20v-5m5 5V9m5 11v-8m5 8V4"/>',
+  pin: '<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+  locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+};
+
+function icon(name) {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+}
+
+document.querySelectorAll('[data-icon]').forEach(element => {
+  element.innerHTML = icon(element.dataset.icon);
+});
+
+const defaults = {
+  dark: matchMedia('(prefers-color-scheme: dark)').matches,
+  base: 'street', minimum: 0, maximum: 100, snap: true, trafficScale: 2,
+  pa: true, fhwa: true, bike: false, unknown: true,
+  center: [40.075, -76.295], zoom: 13,
+};
+let settings = { ...defaults };
+try {
+  const saved = JSON.parse(localStorage.getItem('quiet-miles-settings'));
+  settings = { ...settings, ...saved };
+  if (saved && saved.trafficScale !== 2) {
+    const oldRate = position => position <= 30 ? position / 10
+      : position <= 70 ? 3 + (position - 30) / 5
+      : 11 + (position - 70);
+    settings.minimum = Math.round(ratePosition(oldRate(settings.minimum)));
+    if (settings.maximum < 100) {
+      settings.maximum = Math.max(settings.minimum + 1, Math.round(ratePosition(oldRate(settings.maximum))));
+    }
+    settings.trafficScale = 2;
+  }
+} catch {
+  // The planner still works when browser storage is unavailable.
+}
+
+function save() {
+  try {
+    localStorage.setItem('quiet-miles-settings', JSON.stringify(settings));
+  } catch {
+    // Settings remain available for the current session.
+  }
+}
+
+const map = L.map('map', { zoomControl: false, tapHold: false, preferCanvas: true, maxZoom: 19, minZoom: 3 })
+  .setView(settings.center, settings.zoom);
+map.attributionControl.setPrefix(false);
+map.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.control.scale({ position: 'bottomleft', imperial: true, metric: false }).addTo(map);
+const home = L.control({ position: 'topright' });
+home.onAdd = () => {
+  const button = L.DomUtil.create('button', 'home-map leaflet-bar');
+  button.type = 'button';
+  button.title = 'Center on your location';
+  button.setAttribute('aria-label', button.title);
+  button.innerHTML = icon('locate');
+  L.DomEvent.disableClickPropagation(button);
+  L.DomEvent.on(button, 'click', () => {
+    const status = $('location-status');
+    if (!navigator.geolocation) {
+      status.textContent = 'Location is unavailable in this browser. Open the app over HTTPS or on localhost.';
+      return;
+    }
+
+    button.disabled = true;
+    status.textContent = 'Finding your location…';
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        button.disabled = false;
+        status.textContent = '';
+        map.setView([coords.latitude, coords.longitude], Math.max(map.getZoom(), defaults.zoom));
+      },
+      error => {
+        button.disabled = false;
+        status.textContent = error.code === 1
+          ? 'Location access is blocked. Allow it in your browser settings and try again.'
+          : 'Could not find your location. Try again.';
+      },
+      { timeout: 12000 },
+    );
+  });
+  return button;
+};
+home.addTo(map);
+
+const tiles = {
+  street: L.tileLayer(import.meta.env.VITE_STREET_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    className: 'street-tiles',
+  }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Imagery &copy; Esri, Vantor, Earthstar Geographics and the GIS User Community',
+  }),
+};
+let baseLayer;
+
+function updateAppearance() {
+  document.documentElement.dataset.theme = settings.dark ? 'dark' : 'light';
+  const nextLayer = tiles[settings.base];
+  if (nextLayer !== baseLayer) {
+    baseLayer?.remove();
+    baseLayer = nextLayer.addTo(map);
+  }
+  for (const id of ['street', 'satellite']) $(id).setAttribute('aria-pressed', settings.base === id);
+  $('theme').innerHTML = icon(settings.dark ? 'sun' : 'moon');
+  $('theme').setAttribute('aria-pressed', settings.dark);
+}
+
+for (const id of ['street', 'satellite']) {
+  $(id).addEventListener('click', () => {
+    settings.base = id;
+    updateAppearance();
+    save();
+  });
+}
+$('theme').addEventListener('click', () => {
+  settings.dark = !settings.dark;
+  updateAppearance();
+  repaintTraffic();
+  save();
+});
+updateAppearance();
+
+for (const [name, zIndex] of [['unknownRoads', 405], ['fhwaRoads', 410], ['paRoads', 415], ['bikeRoads', 420], ['route', 450]]) {
+  map.createPane(name).style.zIndex = zIndex;
+}
+
+const trafficLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+const markers = L.layerGroup().addTo(map);
+let roadData = {};
+let coverageGaps = [];
+let trafficController;
+let trafficTimer;
+
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const inspection = roadInspection(map);
+updateLegend(document.querySelector('.legend-gradient'), document.querySelector('.legend-scale'));
+
+function repaintTraffic() {
+  trafficLayer.clearLayers();
+  const low = sliderRate(settings.minimum);
+  const high = settings.maximum === 100 ? Infinity : sliderRate(settings.maximum);
+  const layers = Object.entries(roadData)
+    .filter(([id]) => settings[id])
+    .map(([id, features]) => [id, features.filter(road => road.rate !== null && road.rate >= low && road.rate <= high)]);
+  if (settings.unknown) layers.push(['unknown', coverageGaps]);
+
+  for (const [id, roads] of layers) {
+    L.geoJSON(roads, {
+      pane: `${id}Roads`,
+      interactive: false,
+      style: road => ({
+        color: road.rate === null ? (settings.dark ? '#a4a6c4' : '#696b96') : trafficColor(road.rate),
+        weight: road.rate === null ? 2.5 : id === 'pa' ? 4.5 : 3.5,
+        opacity: road.rate === null ? 0.76 : 0.88,
+        dashArray: road.rate === null ? '5 6' : null,
+      }),
+    }).addTo(trafficLayer);
+  }
+}
+
+function updateRange() {
+  $('minimum').value = settings.minimum;
+  $('maximum').value = settings.maximum;
+  const low = sliderRate(settings.minimum);
+  const high = settings.maximum === 100 ? '∞' : formatRate(sliderRate(settings.maximum));
+  $('minimum').setAttribute('aria-valuetext', `${formatRate(low)} vehicles per minute`);
+  $('maximum').setAttribute('aria-valuetext', high === '∞' ? 'No limit' : `${high} vehicles per minute`);
+  $('range-value').textContent = `${formatRate(low)}–${high} veh/min`;
+  const track = document.querySelector('.range-track');
+  track.style.setProperty('--low', `${settings.minimum}%`);
+  track.style.setProperty('--high', `${settings.maximum}%`);
+}
+
+for (const id of ['minimum', 'maximum']) {
+  $(id).addEventListener('input', () => {
+    const value = Number($(id).value);
+    if (id === 'minimum') {
+      settings.minimum = Math.min(value, 99);
+      settings.maximum = Math.max(settings.maximum, settings.minimum + 1);
+    } else {
+      settings.maximum = Math.max(1, value);
+      settings.minimum = Math.min(settings.minimum, settings.maximum - 1);
+    }
+    updateRange();
+    repaintTraffic();
+    save();
+  });
+}
+updateRange();
+
+for (const id of ['pa', 'fhwa', 'bike', 'unknown']) {
+  $(id).checked = settings[id];
+  $(id).addEventListener('change', () => {
+    settings[id] = $(id).checked;
+    save();
+    if (id === 'unknown' && Object.keys(sources).some(key => settings[key])) repaintTraffic();
+    else scheduleTraffic();
+  });
+}
+
+function scheduleTraffic() {
+  clearTimeout(trafficTimer);
+  trafficController?.abort();
+  const ids = Object.keys(sources).filter(id => settings[id]);
+  roadData = {};
+  coverageGaps = [];
+  inspection.rebuild(roadData, coverageGaps);
+  repaintTraffic();
+  const canLoad = (ids.length > 0 || settings.unknown) && map.getZoom() >= 11;
+  $('traffic-loading').hidden = !canLoad;
+  if (!canLoad) {
+    $('traffic-status').textContent = map.getZoom() < 11 ? 'Zoom in to see road traffic.' : 'Select a traffic layer to see counts.';
+    return;
+  }
+  $('traffic-status').textContent = 'Loading traffic for this area…';
+  trafficTimer = setTimeout(() => loadTraffic(ids), 300);
+}
+
+async function loadTraffic(ids) {
+  trafficController = new AbortController();
+  const { signal } = trafficController;
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(40000)]);
+  const bbox = map.getBounds().toBBoxString();
+  const unavailable = [];
+  let referenceRoads;
+  const jobs = ids.map(async id => {
+    try {
+      const roads = await (id === 'bike' ? bikeRoads(map, requestSignal) : agencyRoads(sources[id], bbox, requestSignal));
+      if (signal.aborted) return;
+      roadData[id] = roads;
+      inspection.rebuild(roadData, coverageGaps);
+      repaintTraffic();
+    } catch {
+      if (!signal.aborted) unavailable.push(sources[id].name);
+    }
+  });
+  jobs.push(publicRoads(map, requestSignal).then(roads => {
+    referenceRoads = roads;
+  }).catch(() => {
+    if (!signal.aborted) unavailable.push('roads without counts');
+  }));
+  await Promise.all(jobs);
+  if (signal.aborted) return;
+  if (referenceRoads) {
+    const counts = Object.values(roadData).flat().filter(road => road.rate !== null);
+    coverageGaps = missingCoverage(referenceRoads, counts, map.getCenter().lat);
+    inspection.rebuild(roadData, coverageGaps);
+    repaintTraffic();
+  }
+  $('traffic-loading').hidden = true;
+  $('traffic-status').textContent = unavailable.length
+    ? `Unavailable here: ${unavailable.join(', ')}.`
+    : coverageGaps.length || Object.values(roadData).some(roads => roads.some(road => road.rate !== null))
+      ? '' : 'No traffic records in this view.';
+}
+
+map.on('moveend', () => {
+  const { lat, lng } = map.getCenter();
+  settings.center = [lat, lng];
+  settings.zoom = map.getZoom();
+  save();
+  scheduleTraffic();
+});
+scheduleTraffic();
+
+const waypoints = [];
+let activeRoute;
+let routeController;
+let routeTimer;
+
+const routedRuns = new Map();
+
+$('snap').checked = settings.snap;
+$('snap').addEventListener('change', () => {
+  settings.snap = $('snap').checked;
+  save();
+  updatePointHint();
+});
+
+function updatePointHint() {
+  $('clear').disabled = !waypoints.length;
+  $('map-hint').textContent = !waypoints.length ? 'Click or tap to set your start'
+    : waypoints.length >= 20 ? '20 point limit reached'
+    : settings.snap ? 'Click or tap to add a road point' : 'Click or tap to add a straight leg';
+}
+
+function renderPoints() {
+  markers.clearLayers();
+  waypoints.forEach((waypoint, index) => {
+    const label = index === 0 ? 'Start point' : index === waypoints.length - 1 ? 'End point' : `Route point ${index + 1}`;
+    const marker = L.marker(waypoint.point, {
+      icon: L.divIcon({ className: 'point-marker', iconSize: [24, 24] }),
+      draggable: true, title: label, alt: label,
+    }).addTo(markers);
+    marker.getElement().setAttribute('aria-label', label);
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove-waypoint';
+    remove.textContent = 'Delete point';
+    remove.addEventListener('click', () => {
+      waypoints.splice(index, 1);
+      updateRoute();
+    });
+    marker.bindPopup(remove, { closeButton: false, className: 'point-popup' });
+    marker.on('popupopen dragstart', inspection.clear);
+    marker.on('dragend', () => {
+      waypoint.point = marker.getLatLng().wrap();
+      updateRoute();
+    });
+  });
+  updatePointHint();
+}
+
+function updateRoute() {
+  renderPoints();
+  clearTimeout(routeTimer);
+  routeController?.abort();
+  activeRoute = null;
+  routeLayer.clearLayers();
+  $('download').disabled = true;
+  $('route-status').textContent = waypoints.length >= 2 ? 'Building your route…' : '';
+  if (waypoints.length >= 2) routeTimer = setTimeout(drawRoute, 425);
+}
+
+async function buildRoute(points, signal) {
+  const sections = [];
+  let seconds = 0;
+  let hasStraightLeg = false;
+  for (let i = 1; i < points.length;) {
+    if (!points[i].snap) {
+      const coordinates = [points[i - 1], points[i]].map(({ point }) => [point.lat, point.lng]);
+      sections.push({ coordinates, straight: true });
+      hasStraightLeg = true;
+      i++;
+      continue;
+    }
+
+    let end = i + 1;
+    while (end < points.length && points[end].snap) end++;
+    const run = points.slice(i - 1, end).map(({ point }) => point);
+    const key = JSON.stringify(run);
+    let route = routedRuns.get(key);
+    if (!route) {
+      route = await cycleRoute(run, signal);
+      if (routedRuns.size >= 20) routedRuns.delete(routedRuns.keys().next().value);
+      routedRuns.set(key, route);
+    }
+    for (const coordinates of route.legs) sections.push({ coordinates, straight: false });
+    seconds += route.seconds;
+    i = end;
+  }
+
+  // Show the same short joins the GPX track makes at snapped endpoints.
+  const connected = [];
+  let meters = 0;
+  for (const section of sections) {
+    const previous = connected.at(-1)?.coordinates.at(-1);
+    const first = section.coordinates[0];
+    if (previous && map.distance(previous, first) > 0) {
+      connected.push({ coordinates: [previous, first], straight: true });
+      meters += map.distance(previous, first);
+    }
+    connected.push(section);
+    for (let i = 1; i < section.coordinates.length; i++) {
+      meters += map.distance(section.coordinates[i - 1], section.coordinates[i]);
+    }
+  }
+  return { sections: connected, legs: connected.map(section => section.coordinates), miles: meters / 1609.344, seconds, hasStraightLeg };
+}
+
+async function drawRoute() {
+  routeController = new AbortController();
+  const { signal } = routeController;
+  try {
+    const route = await buildRoute([...waypoints], AbortSignal.any([signal, AbortSignal.timeout(20000)]));
+    if (signal.aborted) return;
+    activeRoute = route;
+    for (const { coordinates, straight } of route.sections) {
+      L.polyline(coordinates, { pane: 'route', color: '#fff9fc', weight: 8, interactive: false }).addTo(routeLayer);
+      L.polyline(coordinates, {
+        pane: 'route', color: '#7044ca', weight: 5, dashArray: straight ? '7 7' : null, interactive: false,
+      }).addTo(routeLayer);
+    }
+    const minutes = Math.max(1, Math.round(route.seconds / 60));
+    const duration = minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : `${minutes} min`;
+    $('route-status').textContent = route.hasStraightLeg
+      ? `${number.format(route.miles)} mi · includes straight legs`
+      : `${number.format(route.miles)} mi · about ${duration}`;
+    $('download').disabled = false;
+  } catch {
+    if (!signal.aborted) $('route-status').textContent = 'Could not create a route. Move a point and try again.';
+  }
+}
+
+function addPoint(point) {
+  if (waypoints.length >= 20) return;
+  inspection.clear();
+  waypoints.push({ point: point.wrap(), snap: settings.snap });
+  updateRoute();
+}
+
+map.on('click', event => {
+  if (!inspection.wasLongPress()) addPoint(event.latlng);
+});
+$('map').addEventListener('keydown', event => {
+  if (event.target === $('map') && event.key === 'Enter') {
+    event.preventDefault();
+    addPoint(map.getCenter());
+  }
+});
+$('clear').addEventListener('click', () => {
+  waypoints.length = 0;
+  updateRoute();
+});
+$('download').addEventListener('click', () => {
+  if (!activeRoute) return;
+  const url = URL.createObjectURL(new Blob([makeGpx(activeRoute)], { type: 'application/gpx+xml' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'quiet-miles.gpx';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+renderPoints();
+new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map'));

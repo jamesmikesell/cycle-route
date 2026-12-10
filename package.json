@@ -1,0 +1,20 @@
+{
+  "name": "cycle-route",
+  "version": "1.0.0",
+  "description": "Plan bike routes with road traffic overlays and export them as GPX.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "type": "module",
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "leaflet": "^1.9.4",
+    "pbf": "^5.2.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "private": true
+}

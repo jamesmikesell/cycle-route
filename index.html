@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Plan a bike route with road traffic data and export it as GPX.">
+  <title>Quiet Miles — Bike route planner</title>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-icon" data-icon="bike"></span><div><h1>Quiet Miles</h1><p>BIKE ROUTE PLANNER</p></div></div>
+    <div class="header-actions">
+      <div class="segments" aria-label="Map style" role="group">
+        <button id="street" type="button"><span data-icon="map"></span>Map</button>
+        <button id="satellite" type="button"><span data-icon="layers"></span>Satellite</button>
+      </div>
+      <button id="theme" class="icon-button" type="button" aria-label="Toggle dark mode"></button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Route and traffic controls">
+      <section class="route-section">
+        <div class="section-heading"><span class="section-icon" data-icon="route"></span><h2>Plan your ride</h2><button id="clear" class="link-button" type="button" disabled>Clear</button></div>
+        <p class="section-intro">Click or tap the map to add points. Drag a point to move it, or select it to remove it.</p>
+        <p id="route-status" class="route-status" role="status"></p>
+        <button id="download" class="primary" type="button" disabled><span data-icon="download"></span>Download GPX</button>
+      </section>
+      <section class="traffic-section">
+        <div class="section-heading"><span class="section-icon" data-icon="traffic"></span><h2>Traffic overlay</h2></div>
+        <p class="section-intro">Hover or long-press a road to see vehicles per minute.</p>
+        <div class="filter-heading"><h3>Traffic range</h3><output id="range-value"></output></div>
+        <div class="dual-range">
+          <div class="range-track"></div>
+          <input id="minimum" type="range" min="0" max="100" value="0" aria-label="Minimum traffic in vehicles per minute">
+          <input id="maximum" type="range" min="0" max="100" value="100" aria-label="Maximum traffic in vehicles per minute">
+        </div>
+        <div class="range-labels"><span>0 veh/min</span><span>No limit</span></div>
+        <fieldset class="sources"><legend>Data sources</legend>
+          <div class="source-row"><div><label for="pa">PennDOT AADT</label><small>Pennsylvania traffic counts</small></div><input class="switch" type="checkbox" id="pa"></div>
+          <div class="source-row"><div><label for="fhwa">FHWA HPMS</label><small>U.S. traffic counts · 2024</small></div><input class="switch" type="checkbox" id="fhwa"></div>
+          <div class="source-row"><div><label for="bike">MyBikeTraffic</label><small>Radar passes per riding minute</small></div><input class="switch" type="checkbox" id="bike"></div>
+          <div class="source-row no-data-row"><div><label for="unknown">Roads without counts</label><small>No matching count in loaded sources</small></div><input class="switch" type="checkbox" id="unknown"></div>
+        </fieldset>
+        <p id="traffic-status" class="traffic-status" role="status"></p>
+      </section>
+    </aside>
+    <section class="map-panel" aria-label="Route planning map">
+      <div id="map" tabindex="0" aria-label="Map. Press Enter to add a waypoint at the map center."></div>
+      <div class="map-hint"><span data-icon="pin"></span><span id="map-hint">Click to set your start</span></div>
+      <label class="snap-control" title="Applies to the next leg"><input class="switch" type="checkbox" id="snap"> <span>Snap to roads</span></label>
+      <div id="traffic-loading" class="map-loading" hidden aria-hidden="true">
+        <span class="loading-spinner"></span> Loading traffic data…
+      </div>
+      <div id="location-status" class="location-status" role="status"></div>
+      <div class="map-legend" aria-label="Traffic legend">
+        <div><strong>Road traffic</strong><small>veh/min</small></div>
+        <div class="legend-gradient"></div>
+        <div class="legend-scale"></div>
+        <div class="legend-unknown"><i></i> No count available</div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Quiet Miles
+
+Quiet Miles is a browser-based bike route planner. It opens near Lancaster, Pennsylvania. Click the map to add a start and destination, then add intermediate stops as needed. Drag a map dot to move it, or select the dot and choose **Delete point**. Switch **Snap to roads** off to draw the next leg as a straight line. Turn it on again to resume routing along roads. Each leg keeps the mode chosen when its endpoint was added. Download the resulting track with **Download GPX**.
+
+## Run locally
+
+Use Node.js 22.12+ (or 20.19+), then run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite, normally http://localhost:5173. Vite refreshes the browser as you edit the app.
+
+Run `npm run build` and publish the contents of `dist/` to any static host. Use `npm run preview` to check the build locally. The app uses public map, routing and traffic services directly from the browser. It does not require an application server, account, or API key.
+
+## Traffic and routing
+
+- [PennDOT Traffic Information Repository](https://gis.penndot.pa.gov/TIRe) and the [PennDOT roadway traffic service](https://gis.penndot.pa.gov/gis/rest/services/opendata/roadwaytraffic/MapServer/0) supply Pennsylvania AADT. [FHWA HPMS](https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/HPMS_National_2024_FullJoin_FHWA/FeatureServer) supplies the 2024 nationwide snapshot. Both rates are AADT divided by 1,440 minutes. Displayed values are day-long averages.
+- [MyBikeTraffic](https://www.mybiketraffic.com/data/traffic) provides radar-observed passes per minute of sampled riding. Sample times and coverage vary by road, and the rate measures vehicles passing participating riders.
+- Dashed roads show where [OpenStreetMap road geometry via OpenFreeMap](https://openfreemap.org/) has no nearby, similarly aligned count in the loaded sources. Matching is approximate, particularly around parallel roads and divided highways. The color legend and range sliders use a logarithmic scale with finer steps below one vehicle per minute. Hover or long-press to inspect a road, including roads outside the selected range. The no-count layer has its own visibility switch.
+- [Valhalla](https://valhalla.github.io/valhalla/start/introduction/) generates road-preferred bicycle routes from your waypoints. The routing profile can use suitable bike paths where they connect the route. Traffic filters control what you see on the map. Use waypoints to guide the route toward the roads you prefer.
+- The browser remembers your map position, map style, theme, snapping mode, traffic sources and filter range. Waypoints are kept for the current page session.
+- State query bounds are derived from [U.S. Census cartographic boundaries via US Atlas](https://github.com/topojson/us-atlas).

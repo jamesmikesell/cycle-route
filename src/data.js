@@ -6,18 +6,68 @@ import stateBounds from './state-bounds.json' with { type: 'json' };
 export const sources = {
   pa: {
     name: 'PennDOT AADT',
+    description: 'Pennsylvania road segments',
+    bounds: stateBounds[42],
     url: 'https://gis.penndot.pa.gov/gis/rest/services/opendata/roadwaytraffic/MapServer/0',
     field: 'CUR_AADT',
   },
+  ct: {
+    name: 'CTDOT AADT',
+    description: 'Connecticut road segments',
+    bounds: stateBounds[9],
+    url: 'https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Traffic_Monitoring_Data/FeatureServer/1',
+    field: 'AADT_AADT_VALUE',
+    yearField: 'AADT_AADT_YEAR',
+  },
+  oh: {
+    name: 'Ohio DOT AADT',
+    description: 'Ohio road segments',
+    bounds: stateBounds[39],
+    url: 'https://tims.dot.state.oh.us/ags/rest/services/Roadway_Information/Traffic_Count_Segments/MapServer/0',
+    field: 'AADT_TOTAL',
+    yearField: 'AADT_YEAR',
+  },
+  dvrpc: {
+    name: 'DVRPC traffic counts',
+    description: 'Greater Philadelphia count sites',
+    bounds: [-76.238315, 39.52109, -74.39134, 40.60645],
+    url: 'https://arcgis.dvrpc.org/portal/rest/services/transportation/TrafficCounts/FeatureServer/0',
+    field: 'volume',
+    nameField: 'road',
+    yearField: 'setyear',
+    directionField: 'cntdir',
+    where: "type = 'Volume'",
+    order: 'setyear DESC, objectid DESC',
+  },
   fhwa: {
     name: 'FHWA HPMS',
+    description: 'U.S. traffic counts · 2024',
     url: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/HPMS_National_2024_FullJoin_FHWA/FeatureServer/0',
     field: 'AADT',
-    fields: ['RouteName'],
+    nameField: 'RouteName',
     byState: true,
   },
-  bike: { name: 'MyBikeTraffic' },
+  bike: { name: 'MyBikeTraffic', description: 'Radar passes per riding minute' },
 };
+
+export const trafficLayerOrder = ['unknown', 'fhwa', 'pa', 'ct', 'oh', 'bike', 'dvrpc'];
+
+function boundsOverlap([west, south, east, north], [minLon, minLat, maxLon, maxLat]) {
+  return east >= minLon && west <= maxLon && north >= minLat && south <= maxLat;
+}
+
+function statesInView(bounds) {
+  return Object.keys(stateBounds).filter(state => boundsOverlap(bounds, stateBounds[state]));
+}
+
+export function sourcesInView(bbox) {
+  const bounds = bbox.split(',').map(Number);
+  return Object.keys(sources).filter(id => {
+    const source = sources[id];
+    if (source.byState) return statesInView(bounds).length > 0;
+    return !source.bounds || boundsOverlap(bounds, source.bounds);
+  });
+}
 
 async function request(url, signal) {
   const response = await fetch(url, { signal });
@@ -28,13 +78,20 @@ async function request(url, signal) {
 async function queryAgency(source, bbox, signal, state) {
   const pageSize = state ? 2000 : 1000;
   const roads = [];
+  const sites = new Set();
+  const where = [
+    `${source.field} > 0`,
+    state && `STATE_ID=${state}`,
+    source.where,
+  ].filter(Boolean).join(' AND ');
+  const fields = [source.field, source.nameField, source.yearField, source.directionField].filter(Boolean);
   for (let offset = 0; ; offset += pageSize) {
     const params = new URLSearchParams({
-      f: state ? 'json' : 'geojson', where: state ? `STATE_ID=${state} AND AADT > 0` : 'CUR_AADT > 0',
+      f: state ? 'json' : 'geojson', where,
       geometry: bbox, geometryType: 'esriGeometryEnvelope',
       inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects',
-      outFields: [source.field, ...(source.fields ?? [])].join(','),
-      orderByFields: 'OBJECTID ASC', resultRecordCount: String(pageSize), resultOffset: String(offset),
+      outFields: fields.join(','),
+      orderByFields: source.order ?? 'OBJECTID ASC', resultRecordCount: String(pageSize), resultOffset: String(offset),
       geometryPrecision: '6', maxAllowableOffset: '0.00002',
     });
     const response = await request(`${source.url}/query?${params}`, signal);
@@ -47,6 +104,11 @@ async function queryAgency(source, bbox, signal, state) {
       if (!geometry?.coordinates?.length) continue;
       const properties = feature.attributes ?? feature.properties;
       const count = properties[source.field];
+      if (geometry.type === 'Point') {
+        const key = JSON.stringify([geometry.coordinates, properties[source.directionField]]);
+        if (sites.has(key)) continue;
+        sites.add(key);
+      }
       roads.push({
         type: 'Feature', geometry, properties,
         rate: Number.isFinite(count) && count > 0 ? count / 1440 : null,
@@ -69,12 +131,9 @@ export function agencyRoads(source, bbox, signal) {
 
 async function downloadAgencyRoads(source, bbox, signal) {
   if (!source.byState) return queryAgency(source, bbox, signal);
-  const [west, south, east, north] = bbox.split(',').map(Number);
+  const bounds = bbox.split(',').map(Number);
   // Constrain national queries to the indexed state IDs in the viewport.
-  const states = Object.entries(stateBounds)
-    .filter(([, [minLon, minLat, maxLon, maxLat]]) =>
-      east >= minLon && west <= maxLon && north >= minLat && south <= maxLat)
-    .map(([state]) => state);
+  const states = statesInView(bounds);
   return (await Promise.all(states.map(state => queryAgency(source, bbox, signal, state)))).flat();
 }
 

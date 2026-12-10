@@ -27,7 +27,7 @@
       </section>
       <section class="traffic-section">
         <div class="section-heading"><span class="section-icon" data-icon="traffic"></span><h2>Traffic overlay</h2></div>
-        <p class="section-intro">Hover or long-press a road to see vehicles per minute.</p>
+        <p class="section-intro">Hover or long-press a road or count site to see vehicles per minute.</p>
         <div class="filter-heading"><h3>Traffic range</h3><output id="range-value"></output></div>
         <div class="dual-range">
           <div class="range-track"></div>
@@ -36,9 +36,7 @@
         </div>
         <div class="range-labels"><span>0 veh/min</span><span>No limit</span></div>
         <fieldset class="sources"><legend>Data sources</legend>
-          <div class="source-row"><div><label for="pa">PennDOT AADT</label><small>Pennsylvania traffic counts</small></div><input class="switch" type="checkbox" id="pa"></div>
-          <div class="source-row"><div><label for="fhwa">FHWA HPMS</label><small>U.S. traffic counts · 2024</small></div><input class="switch" type="checkbox" id="fhwa"></div>
-          <div class="source-row"><div><label for="bike">MyBikeTraffic</label><small>Radar passes per riding minute</small></div><input class="switch" type="checkbox" id="bike"></div>
+          <div id="traffic-sources"></div>
           <div class="source-row no-data-row"><div><label for="unknown">Roads without counts</label><small>No matching count in loaded sources</small></div><input class="switch" type="checkbox" id="unknown"></div>
         </fieldset>
         <p id="traffic-status" class="traffic-status" role="status"></p>

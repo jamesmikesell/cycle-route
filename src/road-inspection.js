@@ -1,12 +1,13 @@
 import L from 'leaflet';
 import { formatRate } from './traffic-scale.js';
-import { sources } from './data.js';
+import { sources, trafficLayerOrder } from './data.js';
 
 export function roadInspection(map) {
   const container = map.getContainer();
   const tooltip = L.tooltip({ className: 'road-tooltip', direction: 'top', offset: [0, -8] });
   const cellSize = 32;
   const cells = new Map();
+  const inspectionOrder = [...trafficLayerOrder].reverse();
   let touch;
   let suppressUntil = 0;
 
@@ -17,11 +18,13 @@ export function roadInspection(map) {
   function rebuild(data, gaps) {
     cells.clear();
     tooltip.remove();
-    for (const id of ['bike', 'pa', 'fhwa', 'unknown']) {
+    for (const id of inspectionOrder) {
       const roads = id === 'unknown' ? gaps : data[id] ?? [];
       for (const road of roads) {
         if (id !== 'unknown' && road.rate === null) continue;
-        const lines = road.geometry.type === 'MultiLineString' ? road.geometry.coordinates : [road.geometry.coordinates];
+        const { type, coordinates } = road.geometry;
+        const lines = type === 'Point' ? [[coordinates, coordinates]]
+          : type === 'MultiLineString' ? coordinates : [coordinates];
         for (const line of lines) {
           const points = line.map(([lng, lat]) => map.latLngToLayerPoint([lat, lng]));
           for (let i = 1; i < points.length; i++) {
@@ -69,7 +72,12 @@ export function roadInspection(map) {
     const label = document.createElement('span');
     const { road, id } = best;
     const rate = road.rate === null ? 'No matching traffic count' : `${formatRate(road.rate)} veh/min`;
-    label.textContent = [road.properties.RouteName, rate, sources[id]?.name].filter(Boolean).join(' · ');
+    const source = sources[id];
+    const { properties } = road;
+    label.textContent = [
+      properties[source?.nameField], rate, properties[source?.directionField],
+      properties[source?.yearField], source?.name,
+    ].filter(Boolean).join(' · ');
     tooltip.setLatLng(map.layerPointToLatLng(point)).setContent(label).addTo(map);
   }
 

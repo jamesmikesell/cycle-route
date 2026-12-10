@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
-import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources } from './data.js';
+import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources, sourcesInView, trafficLayerOrder } from './data.js';
 import { missingCoverage } from './coverage.js';
 import { roadInspection } from './road-inspection.js';
 import { formatRate, ratePosition, sliderRate, trafficColor, updateLegend } from './traffic-scale.js';
@@ -31,7 +31,7 @@ document.querySelectorAll('[data-icon]').forEach(element => {
 const defaults = {
   dark: matchMedia('(prefers-color-scheme: dark)').matches,
   base: 'street', minimum: 0, maximum: 100, snap: true, trafficScale: 2,
-  pa: true, fhwa: true, bike: false, unknown: true,
+  pa: true, ct: true, oh: true, dvrpc: false, fhwa: true, bike: false, unknown: true,
   center: [40.075, -76.295], zoom: 13,
 };
 let settings = { ...defaults };
@@ -143,9 +143,10 @@ $('theme').addEventListener('click', () => {
 });
 updateAppearance();
 
-for (const [name, zIndex] of [['unknownRoads', 405], ['fhwaRoads', 410], ['paRoads', 415], ['bikeRoads', 420], ['route', 450]]) {
-  map.createPane(name).style.zIndex = zIndex;
-}
+trafficLayerOrder.forEach((id, index) => {
+  map.createPane(`${id}Roads`).style.zIndex = 405 + index * 5;
+});
+map.createPane('route').style.zIndex = 450;
 
 const trafficLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
@@ -172,7 +173,12 @@ function repaintTraffic() {
     L.geoJSON(roads, {
       pane: `${id}Roads`,
       interactive: false,
-      style: road => ({
+      pointToLayer: (road, location) => L.circleMarker(location, {
+        pane: `${id}Roads`, interactive: false,
+        radius: 4, color: settings.dark ? '#20211f' :  '#fff', weight: 1.5,
+        fillColor: trafficColor(road.rate), fillOpacity: 1,
+      }),
+      style: road => road.geometry.type === 'Point' ? {} : ({
         color: road.rate === null ? (settings.dark ? '#a4a6c4' : '#696b96') : trafficColor(road.rate),
         weight: road.rate === null ? 2.5 : id === 'pa' ? 4.5 : 3.5,
         opacity: road.rate === null ? 0.76 : 0.88,
@@ -212,12 +218,30 @@ for (const id of ['minimum', 'maximum']) {
 }
 updateRange();
 
-for (const id of ['pa', 'fhwa', 'bike', 'unknown']) {
+for (const [id, source] of Object.entries(sources)) {
+  const row = document.createElement('div');
+  row.className = 'source-row';
+  const description = document.createElement('div');
+  const label = document.createElement('label');
+  label.htmlFor = id;
+  label.textContent = source.name;
+  const detail = document.createElement('small');
+  detail.textContent = source.description;
+  description.append(label, detail);
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.className = 'switch';
+  toggle.id = id;
+  row.append(description, toggle);
+  $('traffic-sources').append(row);
+}
+
+for (const id of [...Object.keys(sources), 'unknown']) {
   $(id).checked = settings[id];
   $(id).addEventListener('change', () => {
     settings[id] = $(id).checked;
     save();
-    if (id === 'unknown' && Object.keys(sources).some(key => settings[key])) repaintTraffic();
+    if (id === 'unknown' && sourcesInView(map.getBounds().toBBoxString()).some(key => settings[key])) repaintTraffic();
     else scheduleTraffic();
   });
 }
@@ -225,7 +249,11 @@ for (const id of ['pa', 'fhwa', 'bike', 'unknown']) {
 function scheduleTraffic() {
   clearTimeout(trafficTimer);
   trafficController?.abort();
-  const ids = Object.keys(sources).filter(id => settings[id]);
+  const visibleSources = sourcesInView(map.getBounds().toBBoxString());
+  for (const id of Object.keys(sources)) {
+    $(id).closest('.source-row').hidden = !visibleSources.includes(id);
+  }
+  const ids = visibleSources.filter(id => settings[id]);
   roadData = {};
   coverageGaps = [];
   inspection.rebuild(roadData, coverageGaps);
@@ -266,7 +294,7 @@ async function loadTraffic(ids) {
   await Promise.all(jobs);
   if (signal.aborted) return;
   if (referenceRoads) {
-    const counts = Object.values(roadData).flat().filter(road => road.rate !== null);
+    const counts = Object.values(roadData).flat().filter(road => road.rate !== null && road.geometry.type !== 'Point');
     coverageGaps = missingCoverage(referenceRoads, counts, map.getCenter().lat);
     inspection.rebuild(roadData, coverageGaps);
     repaintTraffic();

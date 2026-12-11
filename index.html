@@ -77,10 +77,16 @@
         <div><strong>Road traffic</strong><small>veh/min</small></div>
         <div class="legend-gradient"></div>
         <div class="legend-scale"></div>
+        <button id="map-traffic-limits" class="traffic-limits" type="button" hidden>Counts excluded · Why?</button>
         <div class="legend-unknown"><i></i> No count available</div>
       </div>
     </section>
   </main>
+  <dialog id="traffic-limits-dialog" aria-labelledby="traffic-limits-title">
+    <h2 id="traffic-limits-title">Why some counts are hidden</h2>
+    <div id="traffic-limits-details"></div>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </dialog>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

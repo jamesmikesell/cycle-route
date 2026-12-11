@@ -1,6 +1,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { cachedTraffic } from './traffic-cache.js';
+import { dailyTraffic } from './traffic-count.js';
 import stateBounds from './state-bounds.json' with { type: 'json' };
 
 export const sources = {
@@ -111,7 +112,7 @@ async function queryAgency(source, bbox, signal, state) {
       }
       roads.push({
         type: 'Feature', geometry, properties,
-        rate: Number.isFinite(count) && count > 0 ? count / 1440 : null,
+        ...dailyTraffic(count),
       });
     }
     if (data.features.length < pageSize && !data.exceededTransferLimit && !data.properties?.exceededTransferLimit) break;

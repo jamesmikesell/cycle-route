@@ -5,6 +5,7 @@ import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources, sour
 import { missingCoverage } from './coverage.js';
 import { routeElevation, showElevation } from './elevation.js';
 import { roadInspection } from './road-inspection.js';
+import { describeCount, trafficFit } from './traffic-count.js';
 import { formatRate, ratePosition, sliderRate, trafficColor, updateLegend } from './traffic-scale.js';
 
 const $ = id => document.getElementById(id);
@@ -164,13 +165,62 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const inspection = roadInspection(map);
 updateLegend(document.querySelector('.legend-gradient'), document.querySelector('.legend-scale'));
 
+const trafficNotices = new Map();
+
+function showTrafficLimits(id) {
+  const details = $('traffic-limits-details');
+  details.replaceChildren();
+  for (const [sourceId, notice] of trafficNotices) {
+    if (id && sourceId !== id) continue;
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = sources[sourceId].name;
+    const explanation = document.createElement('p');
+    explanation.textContent = notice;
+    section.append(heading, explanation);
+    details.append(section);
+  }
+  $('traffic-limits-dialog').showModal();
+}
+
+$('map-traffic-limits').addEventListener('click', () => showTrafficLimits());
+
+function filteredRoads(id, features, low, high) {
+  const roads = [];
+  let example;
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (const road of features) {
+    if (road.rate === null) continue;
+    lowest = Math.min(lowest, road.rateBounds?.low ?? road.rate);
+    highest = Math.max(highest, road.rateBounds?.high ?? road.rate);
+    const fit = trafficFit(road, low, high);
+    if (fit === 'inside') roads.push(road);
+    if (fit === 'uncertain') example ??= road;
+  }
+
+  if (example) {
+    trafficNotices.set(id, `Some counts are reported as a range or a limit, like “${describeCount(example)}.” The actual traffic might fit your filter, but the report is too broad to tell. Those roads or count sites are left off the traffic overlay until the filter covers the whole reported range.`);
+  } else if (lowest !== Infinity && high < lowest) {
+    trafficNotices.set(id, `The lowest count this source reports in this map view is ${formatRate(lowest)} vehicles per minute. Your maximum is lower, so this source has no confirmed matches here. Some roads might still be quiet enough. This source doesn't give us a count that can confirm it.`);
+  } else if (highest !== -Infinity && low > highest) {
+    trafficNotices.set(id, `The highest count this source reports in this map view is ${formatRate(highest)} vehicles per minute. Your minimum is higher, so this source has no confirmed matches here. Some roads might still fit your filter, but this source doesn't give us a count that can confirm it.`);
+  }
+  return roads;
+}
+
 function repaintTraffic() {
   trafficLayer.clearLayers();
+  trafficNotices.clear();
   const low = sliderRate(settings.minimum);
   const high = settings.maximum === 100 ? Infinity : sliderRate(settings.maximum);
   const layers = Object.entries(roadData)
     .filter(([id]) => settings[id])
-    .map(([id, features]) => [id, features.filter(road => road.rate !== null && road.rate >= low && road.rate <= high)]);
+    .map(([id, features]) => [id, filteredRoads(id, features, low, high)]);
+  $('map-traffic-limits').hidden = trafficNotices.size === 0;
+  for (const id of Object.keys(sources)) {
+    $(`traffic-limits-${id}`).hidden = !trafficNotices.has(id);
+  }
   if (settings.unknown) layers.push(['unknown', coverageGaps]);
 
   for (const [id, roads] of layers) {
@@ -231,7 +281,15 @@ for (const [id, source] of Object.entries(sources)) {
   label.textContent = source.name;
   const detail = document.createElement('small');
   detail.textContent = source.description;
-  description.append(label, detail);
+  const limits = document.createElement('button');
+  limits.id = `traffic-limits-${id}`;
+  limits.className = 'traffic-limits';
+  limits.type = 'button';
+  limits.textContent = 'Counts excluded · Why?';
+  limits.setAttribute('aria-label', `Why counts from ${source.name} are excluded`);
+  limits.hidden = true;
+  limits.addEventListener('click', () => showTrafficLimits(id));
+  description.append(label, detail, limits);
   const toggle = document.createElement('input');
   toggle.type = 'checkbox';
   toggle.className = 'switch';

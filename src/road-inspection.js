@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { formatRate } from './traffic-scale.js';
+import { describeCount } from './traffic-count.js';
 import { sources, trafficLayerOrder } from './data.js';
 
 export function roadInspection(map) {
@@ -116,7 +116,7 @@ export function roadInspection(map) {
       const source = sources[id];
       const row = document.createElement('div');
       row.textContent = [
-        source.name, `${formatRate(road.rate)} veh/min`,
+        source.name, describeCount(road),
         road.properties[source.directionField], road.properties[source.yearField],
       ].filter(Boolean).join(' · ');
       label.append(row);

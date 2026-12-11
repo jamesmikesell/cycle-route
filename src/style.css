@@ -204,3 +204,26 @@ h2 { font: 800 1.14rem Manrope, system-ui, sans-serif; letter-spacing: -.025em; 
 @media (max-width: 360px) {
   .brand-icon { display: none; }
 }
+
+.traffic-limits {
+  background: #fff2d8; color: #704600; border: 1px solid #e1b96d;
+  border-radius: 6px; padding: 4px 7px; font-size: .75rem; font-weight: 700;
+}
+.traffic-limits:hover { text-decoration: underline; }
+[data-theme="dark"] .traffic-limits { background: #473615; color: #ffe0a3; border-color: #94723b; }
+.source-row .traffic-limits, .map-legend .traffic-limits { margin-top: 6px; }
+.map-legend .traffic-limits { pointer-events: auto; }
+#traffic-limits-dialog {
+  width: min(440px, calc(100% - 32px)); max-height: 80dvh;
+  border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+  background: var(--panel); color: var(--text); box-shadow: var(--shadow);
+}
+#traffic-limits-dialog::backdrop { background: #10171380; }
+#traffic-limits-dialog section { margin-top: 16px; }
+#traffic-limits-dialog h3 { font-size: .95rem; margin-bottom: 4px; }
+#traffic-limits-dialog p { line-height: 1.5; }
+#traffic-limits-dialog form { display: flex; justify-content: end; margin-top: 18px; }
+#traffic-limits-dialog form button {
+  background: var(--accent); color: var(--panel); border: 0; border-radius: 8px;
+  padding: 8px 14px; font-weight: 700;
+}

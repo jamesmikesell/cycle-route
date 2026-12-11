@@ -1,9 +1,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
-import { agencyRoads, bikeRoads, cycleRoute, makeGpx, publicRoads, sources, sourcesInView, trafficLayerOrder } from './data.js';
+import { agencyRoads, bikeRoads, cycleRoute, publicRoads, sources, sourcesInView, trafficLayerOrder } from './data.js';
 import { missingCoverage } from './coverage.js';
 import { routeElevation, showElevation } from './elevation.js';
+import { makeGpx, readGpx } from './gpx.js';
 import { roadInspection } from './road-inspection.js';
 import { describeCount, trafficFit } from './traffic-count.js';
 import { formatRate, ratePosition, sliderRate, trafficColor, updateLegend } from './traffic-scale.js';
@@ -429,6 +430,7 @@ function renderPoints() {
 }
 
 function updateRoute() {
+  $('import-status').textContent = '';
   renderPoints();
   clearTimeout(routeTimer);
   routeController?.abort();
@@ -442,11 +444,25 @@ function updateRoute() {
   if (waypoints.length >= 2) routeTimer = setTimeout(drawRoute, 425);
 }
 
+function importedLeg(points, index) {
+  const { point, imported } = points[index];
+  if (imported?.start === points[index - 1].point && imported.end === point) return imported.sections;
+}
+
 async function buildRoute(points, signal) {
   const sections = [];
   let seconds = 0;
   let hasStraightLeg = false;
+  let hasImportedLeg = false;
   for (let i = 1; i < points.length;) {
+    const imported = importedLeg(points, i);
+    if (imported) {
+      for (const section of imported) sections.push({ ...section, endIndex: i });
+      hasStraightLeg ||= imported.at(-1).straight;
+      hasImportedLeg = true;
+      i++;
+      continue;
+    }
     if (!points[i].snap) {
       const coordinates = [points[i - 1], points[i]].map(({ point }) => [point.lat, point.lng]);
       sections.push({ coordinates, straight: true, endIndex: i });
@@ -457,7 +473,7 @@ async function buildRoute(points, signal) {
 
     let end = i + 1;
     // Valhalla accepts ten locations per request. The boundary point starts the next batch.
-    while (end < points.length && end - i < 9 && points[end].snap) end++;
+    while (end < points.length && end - i < 9 && points[end].snap && !importedLeg(points, end)) end++;
     const run = points.slice(i - 1, end).map(({ point }) => point);
     const key = JSON.stringify(run);
     let route = routedRuns.get(key);
@@ -487,7 +503,7 @@ async function buildRoute(points, signal) {
       meters += map.distance(section.coordinates[i - 1], section.coordinates[i]);
     }
   }
-  return { sections: connected, legs: connected.map(section => section.coordinates), miles: meters / 1609.344, seconds, hasStraightLeg };
+  return { sections: connected, legs: connected.map(section => section.coordinates), miles: meters / 1609.344, seconds: hasImportedLeg ? null : seconds, hasStraightLeg };
 }
 
 async function drawRoute() {
@@ -511,9 +527,9 @@ async function drawRoute() {
     }
     const minutes = Math.max(1, Math.round(route.seconds / 60));
     const duration = minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : `${minutes} min`;
-    $('route-status').textContent = route.hasStraightLeg
-      ? `${number.format(route.miles)} mi · includes straight legs`
-      : `${number.format(route.miles)} mi · about ${duration}`;
+    const distance = `${number.format(route.miles)} mi`;
+    $('route-status').textContent = route.hasStraightLeg ? `${distance} · includes straight legs` :
+      route.seconds === null ? distance : `${distance} · about ${duration}`;
     $('download').disabled = false;
     loadElevation(route, signal);
   } catch {
@@ -577,13 +593,111 @@ $('clear').addEventListener('click', () => {
 });
 $('download').addEventListener('click', () => {
   if (!activeRoute) return;
-  const url = URL.createObjectURL(new Blob([makeGpx(activeRoute)], { type: 'application/gpx+xml' }));
+  const url = URL.createObjectURL(new Blob([makeGpx(activeRoute, waypoints)], { type: 'application/gpx+xml' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = 'quiet-miles.gpx';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+
+function makeImportedWaypoints({ track, waypoints: savedWaypoints, legs }) {
+  if (!savedWaypoints) {
+    const projected = track.map((coordinates, index) => {
+      const point = map.project(coordinates, 16);
+      point.trackIndex = index;
+      return point;
+    });
+    let tolerance = 8;
+    let controls = L.LineUtil.simplify(projected, tolerance);
+    while (controls.length > 100) {
+      tolerance *= 2;
+      controls = L.LineUtil.simplify(projected, tolerance);
+    }
+    savedWaypoints = controls.map(({ trackIndex }) => ({ coordinates: track[trackIndex], snap: false }));
+    legs = controls.slice(1).map(({ trackIndex }, index) => [
+      { coordinates: track.slice(controls[index].trackIndex, trackIndex + 1), straight: false },
+    ]);
+  }
+  const points = savedWaypoints.map(({ coordinates, snap }) => ({ point: L.latLng(coordinates), snap }));
+  legs.forEach((sections, index) => {
+    const end = points[index + 1];
+    // The route builder reconnects adjacent legs, including after an edit.
+    end.imported = { start: points[index].point, end: end.point, sections: sections.slice(-1) };
+  });
+  return points;
+}
+
+async function importGpx(file) {
+  if ($('upload').disabled) return;
+  $('upload').disabled = true;
+  try {
+    const route = readGpx(await file.text());
+    const points = makeImportedWaypoints(route);
+    inspection.clear();
+    waypoints.length = 0;
+    for (const point of points) waypoints.push(point);
+    updateRoute();
+    const bounds = L.latLngBounds(route.track);
+    for (const { point } of points) bounds.extend(point);
+    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+    if (!route.waypoints) {
+      $('import-status').textContent = 'Editing points were added along the track. Edited legs use straight lines.';
+    }
+  } catch (error) {
+    $('import-status').textContent = error.message || 'Could not open the GPX file.';
+  } finally {
+    $('upload').disabled = false;
+  }
+}
+
+$('upload').addEventListener('click', () => $('gpx-file').click());
+$('gpx-file').addEventListener('change', event => {
+  const input = event.currentTarget;
+  const file = input.files[0];
+  input.value = '';
+  if (file) importGpx(file);
+});
+
+const dropHint = $('gpx-drop-hint');
+let fileDragDepth = 0;
+const isFileDrag = event => event.dataTransfer?.types.includes('Files');
+
+function hideDropHint() {
+  fileDragDepth = 0;
+  dropHint.hidden = true;
+}
+
+window.addEventListener('dragenter', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  fileDragDepth++;
+  dropHint.hidden = false;
+}, true);
+
+window.addEventListener('dragover', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = $('upload').disabled ? 'none' : 'copy';
+}, true);
+
+window.addEventListener('dragleave', event => {
+  if (isFileDrag(event) && --fileDragDepth <= 0) hideDropHint();
+}, true);
+
+window.addEventListener('drop', event => {
+  const files = event.dataTransfer?.files;
+  hideDropHint();
+  if (!isFileDrag(event) && !files?.length) return;
+  event.preventDefault();
+  if ($('upload').disabled) return;
+  const file = files[0];
+  if (files.length !== 1 || !(/\.gpx$/i.test(file.name) || file.type === 'application/gpx+xml')) {
+    $('import-status').textContent = 'Drop one GPX file at a time.';
+    return;
+  }
+  importGpx(file);
+}, true);
 
 renderPoints();
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map'));

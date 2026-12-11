@@ -46,7 +46,12 @@
           <svg id="elevation-chart" viewBox="0 0 320 120" role="img" hidden></svg>
           <small id="elevation-credit" hidden>Terrain estimate · <a href="https://open-meteo.com/en/docs/elevation-api">Open-Meteo / Copernicus DEM</a></small>
         </section>
-        <button id="download" class="primary" type="button" disabled><span data-icon="download"></span>Download GPX</button>
+        <div class="gpx-actions">
+          <button id="download" class="primary" type="button" disabled><span data-icon="download"></span>Download GPX</button>
+          <button id="upload" class="secondary" type="button">Upload GPX</button>
+          <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml" hidden>
+        </div>
+        <p id="import-status" class="route-status" role="status"></p>
       </section>
       <section class="traffic-section">
         <div class="section-heading"><span class="section-icon" data-icon="traffic"></span><h2>Traffic overlay</h2></div>
@@ -87,6 +92,7 @@
     <div id="traffic-limits-details"></div>
     <form method="dialog"><button type="submit">Close</button></form>
   </dialog>
+  <div id="gpx-drop-hint" hidden aria-hidden="true"><span>Drop a GPX file to open it</span></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

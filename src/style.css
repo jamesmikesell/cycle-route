@@ -75,7 +75,28 @@ h2 { font: 800 1.14rem Manrope, system-ui, sans-serif; letter-spacing: -.025em; 
 .section-intro { margin-top: 8px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
 .route-status, .traffic-status { margin-top: 10px; font-size: .84rem; line-height: 1.4; color: var(--muted); }
 .route-status:empty, .traffic-status:empty { display: none; }
-.primary { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; min-height: 42px; margin-top: 14px; border: 0; border-radius: 9px; background: #235641; color: #fff; font-weight: 700; font-size: .9rem; }
+#gpx-drop-hint:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  border: 4px dashed var(--accent);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  pointer-events: none;
+}
+#gpx-drop-hint span {
+  padding: 14px 20px;
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-weight: 700;
+}
+.gpx-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.gpx-actions button { flex: 1 0 auto; }
+.secondary { min-height: 42px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 9px; background: transparent; color: var(--accent); font-size: .9rem; font-weight: 700; }
+.secondary:not(:disabled):hover { background: var(--tint); }
+.primary { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 0 10px; min-height: 42px; border: 0; border-radius: 9px; background: #235641; color: #fff; font-weight: 700; font-size: .9rem; }
 .primary:not(:disabled):hover { background: #307557; }
 .primary:disabled { background: var(--tint); color: var(--muted); }
 .primary svg { width: 17px; height: 17px; }

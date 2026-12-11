@@ -2,6 +2,8 @@
 
 Quiet Miles is a browser-based bike route planner. It opens near Lancaster, Pennsylvania. Click the map to add a start and destination, then add intermediate stops as needed. Drag a map dot to move it, or select the dot and choose **Delete point**. Switch **Snap to roads** off to draw the next leg as a straight line. Turn it on again to resume routing along roads. Each leg keeps the mode chosen when its endpoint was added. Click an existing route line to insert a point in that leg and keep its routing mode. Download the resulting track with **Download GPX**.
 
+Drop a GPX file anywhere on the page or use **Upload GPX** to reopen a ride. New Quiet Miles exports restore the original editing points and each leg’s routing mode. Older GPX files get editing points inferred from the track. The original track is shown on import, and edits to those inferred legs use straight lines.
+
 ## Run locally
 
 Use Node.js 22.12+ (or 20.19+), then run:

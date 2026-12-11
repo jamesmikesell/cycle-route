@@ -243,22 +243,3 @@ export async function cycleRoute(points, signal) {
   if (legs.some(leg => leg.length < 2)) throw new Error('Incomplete route');
   return { legs, miles: trip.summary.length, seconds: trip.summary.time };
 }
-
-export function makeGpx({ legs }) {
-  const track = legs.flatMap((leg, index) => {
-    if (!index) return leg;
-    const [lat, lon] = legs[index - 1].at(-1);
-    return leg[0][0] === lat && leg[0][1] === lon ? leg.slice(1) : leg;
-  });
-  const points = track.map(([lat, lon]) => `      <trkpt lat="${lat}" lon="${lon}"/>`).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Quiet Miles" xmlns="http://www.topografix.com/GPX/1/1">
-  <trk>
-    <name>Quiet Miles ride</name>
-    <trkseg>
-${points}
-    </trkseg>
-  </trk>
-</gpx>
-`;
-}

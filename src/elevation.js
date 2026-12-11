@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { terrainElevations } from './terrain-elevation.js';
 
 const feetPerMeter = 3.28084;
 const metersPerMile = 1609.344;
@@ -35,21 +36,7 @@ function sampleRoute(legs) {
 
 export async function routeElevation(legs, signal) {
   const samples = sampleRoute(legs);
-  const heights = [];
-  for (let offset = 0; offset < samples.length; offset += 100) {
-    const batch = samples.slice(offset, offset + 100);
-    const query = new URLSearchParams({
-      latitude: batch.map(({ lat }) => lat.toFixed(6)).join(','),
-      longitude: batch.map(({ lon }) => lon.toFixed(6)).join(','),
-    });
-    const response = await fetch(`https://api.open-meteo.com/v1/elevation?${query}`, { signal });
-    if (!response.ok) throw new Error('Elevation lookup failed');
-    const { elevation } = await response.json();
-    if (!Array.isArray(elevation) || elevation.length !== batch.length || elevation.some(value => !Number.isFinite(value))) {
-      throw new Error('Incomplete elevation data');
-    }
-    heights.push(...elevation);
-  }
+  const heights = await terrainElevations(samples, signal);
   const profile = samples.map(({ distance }, i) => ({
     distance,
     // Suppress isolated DEM spikes without changing the route's endpoint elevations.

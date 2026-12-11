@@ -22,7 +22,7 @@ Open the URL printed by Vite, normally http://localhost:5173. Vite refreshes the
 
 The two routers can choose different roads and paths. Traffic filters change the map display. Use waypoints to guide the route toward the roads you prefer.
 
-Both modes use [Open-Meteo’s Copernicus DEM elevation API](https://open-meteo.com/en/docs/elevation-api) for the route profile and estimated total ascent. The **Topo** basemap shows terrain and contour lines from [OpenTopoMap](https://opentopomap.org/).
+The elevation profile and estimated total ascent use [Mapzen Terrarium elevation tiles](https://registry.opendata.aws/terrain-tiles/). For drawn and imported routes, the browser downloads the tiles it needs and reads elevations from the corresponding pixels at zoom 13. The **Topo** basemap shows terrain and contour lines from [OpenTopoMap](https://opentopomap.org/).
 
 Browser routing is a development prototype. A public release would need to address the [router’s AGPL-3.0 license](https://github.com/AbelVM/omt-router/blob/main/LICENSE) and confirm on-demand routing use under [OpenFreeMap’s terms](https://openfreemap.org/tos/). The map credits OpenFreeMap, OpenMapTiles, and OpenStreetMap contributors.
 

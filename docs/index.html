@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiet Miles — Bike route planner</title>
+  <meta name="description" content="Find quieter roads for your next bike ride. Compare traffic counts, plan a route on the map, and download it as a GPX file.">
+  <link rel="icon" href="./favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="./favicon.svg?v=2" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2" sizes="180x180">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quiet Miles">
+  <meta property="og:title" content="Quiet Miles — Bike route planner">
+  <meta property="og:description" content="Find quieter roads for your next bike ride. Compare traffic counts, plan a route on the map, and download it as a GPX file.">
+  <meta property="og:url" content="https://jamesmikesell.github.io/cycle-route/">
+  <meta property="og:image" content="https://jamesmikesell.github.io/cycle-route/quiet-miles-preview.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quiet Miles bike route planner with a bike route drawn across a countryside map.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="module" crossorigin src="./assets/index-BeOgcQw3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D3e--_5-.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-icon" data-icon="bike"></span><div><h1>Quiet Miles</h1><p>BIKE ROUTE PLANNER</p></div></div>
+    <div class="header-actions">
+      <div class="segments" aria-label="Map style" role="group">
+        <button id="street" type="button">Map</button>
+        <button id="topo" type="button">Topo</button>
+        <button id="satellite" type="button">Satellite</button>
+      </div>
+      <button id="theme" class="icon-button" type="button" aria-label="Toggle dark mode"></button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Route and traffic controls">
+      <section class="route-section">
+        <div class="section-heading"><span class="section-icon" data-icon="route"></span><h2>Plan your ride</h2><button id="clear" class="link-button" type="button" disabled>Clear</button></div>
+        <p class="section-intro">Click the map to add points or click the route to insert one. Drag points to move them.</p>
+        <p id="route-status" class="route-status" role="status"></p>
+        <section id="elevation" class="route-elevation" hidden aria-labelledby="elevation-heading">
+          <div class="elevation-heading">
+            <h3 id="elevation-heading">Elevation profile</h3>
+            <strong id="route-ascent" role="status"></strong>
+          </div>
+          <svg id="elevation-chart" viewBox="0 0 320 120" role="img" hidden></svg>
+          <small id="elevation-credit" hidden><a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Elevation data credits</a></small>
+        </section>
+        <div class="gpx-actions">
+          <button id="download" class="primary" type="button" disabled><span data-icon="download"></span>Download GPX</button>
+          <button id="upload" class="secondary" type="button">Upload GPX</button>
+          <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml" hidden>
+        </div>
+        <p id="import-status" class="route-status" role="status"></p>
+      </section>
+      <section class="traffic-section">
+        <div class="section-heading"><span class="section-icon" data-icon="traffic"></span><h2>Traffic overlay</h2></div>
+        <p class="section-intro">Hover or long-press a road or count site to see vehicles per minute.</p>
+        <div class="filter-heading"><h3>Traffic range</h3><output id="range-value"></output></div>
+        <div class="dual-range">
+          <div class="range-track"></div>
+          <input id="minimum" type="range" min="0" max="100" value="0" aria-label="Minimum traffic in vehicles per minute">
+          <input id="maximum" type="range" min="0" max="100" value="100" aria-label="Maximum traffic in vehicles per minute">
+        </div>
+        <div class="range-labels"><span>0 veh/min</span><span>No limit</span></div>
+        <fieldset class="sources"><legend>Data sources</legend>
+          <div id="traffic-sources"></div>
+          <div class="source-row no-data-row"><div><label for="unknown">Roads without counts</label><small>No matching count in loaded sources</small></div><input class="switch" type="checkbox" id="unknown"></div>
+        </fieldset>
+        <p id="traffic-status" class="traffic-status" role="status"></p>
+      </section>
+    </aside>
+    <section class="map-panel" aria-label="Route planning map">
+      <div id="map" tabindex="0" aria-label="Map. Press Enter to add a waypoint at the map center."></div>
+      <div class="map-hint"><span data-icon="pin"></span><span id="map-hint">Click to set your start</span></div>
+      <label class="snap-control" title="Applies to the next leg"><input class="switch" type="checkbox" id="snap"> <span>Snap to roads</span></label>
+      <div id="traffic-loading" class="map-loading" hidden aria-hidden="true">
+        <span class="loading-spinner"></span> Loading traffic data…
+      </div>
+      <div id="location-status" class="location-status" role="status"></div>
+      <div class="map-legend" aria-label="Traffic legend">
+        <div><strong>Road traffic</strong><small>veh/min</small></div>
+        <div class="legend-gradient"></div>
+        <div class="legend-scale"></div>
+        <button id="map-traffic-limits" class="traffic-limits" type="button" hidden>Counts excluded · Why?</button>
+        <div class="legend-unknown"><i></i> No count available</div>
+      </div>
+    </section>
+  </main>
+  <dialog id="traffic-limits-dialog" aria-labelledby="traffic-limits-title">
+    <h2 id="traffic-limits-title">Why some counts are hidden</h2>
+    <div id="traffic-limits-details"></div>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </dialog>
+  <div id="gpx-drop-hint" hidden aria-hidden="true"><span>Drop a GPX file to open it</span></div>
+</body>
+</html>

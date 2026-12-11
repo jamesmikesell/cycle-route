@@ -12,6 +12,7 @@
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "leaflet": "^1.9.4",
+    "omt-router": "^1.0.5",
     "pbf": "^5.2.1"
   },
   "devDependencies": {

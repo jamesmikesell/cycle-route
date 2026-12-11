@@ -68,7 +68,7 @@ versionLabel.className = 'app-version';
 const version = import.meta.env.DEV ? '0' : (import.meta.env.VITE_APP_VERSION || '0');
 versionLabel.textContent = `Version ${version}`;
 map.attributionControl.setPrefix(versionLabel.outerHTML);
-map.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
+map.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> &middot; &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &middot; &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ position: 'bottomleft', imperial: true, metric: false }).addTo(map);
 const home = L.control({ position: 'topright' });
@@ -384,6 +384,8 @@ let routeController;
 let routeTimer;
 
 const routedRuns = new Map();
+const useBrowserRouting = import.meta.env.DEV && new URLSearchParams(location.search).get('routing') !== 'valhalla';
+const initialRouteStatus = useBrowserRouting ? 'Browser routing is active' : '';
 
 $('snap').checked = settings.snap;
 $('snap').addEventListener('change', () => {
@@ -440,7 +442,9 @@ function updateRoute() {
   $('elevation').hidden = true;
   $('elevation-chart').setAttribute('hidden', '');
   $('elevation-credit').hidden = true;
-  $('route-status').textContent = waypoints.length >= 2 ? 'Building your route…' : '';
+  $('route-status').textContent = waypoints.length >= 2
+    ? (useBrowserRouting ? 'Building your route in the browser…' : 'Building your route…')
+    : initialRouteStatus;
   if (waypoints.length >= 2) routeTimer = setTimeout(drawRoute, 425);
 }
 
@@ -472,13 +476,18 @@ async function buildRoute(points, signal) {
     }
 
     let end = i + 1;
-    // Valhalla accepts ten locations per request. The boundary point starts the next batch.
-    while (end < points.length && end - i < 9 && points[end].snap && !importedLeg(points, end)) end++;
+    // Valhalla batches up to ten locations. Browser routing caches each leg separately.
+    while (!useBrowserRouting && end < points.length && end - i < 9 && points[end].snap && !importedLeg(points, end)) end++;
     const run = points.slice(i - 1, end).map(({ point }) => point);
     const key = JSON.stringify(run);
     let route = routedRuns.get(key);
     if (!route) {
-      route = await cycleRoute(run, signal);
+      if (import.meta.env.DEV && useBrowserRouting) {
+        const { browserCycleRoute } = await import('./browser-routing.js');
+        route = await browserCycleRoute(run, signal);
+      } else {
+        route = await cycleRoute(run, signal);
+      }
       if (routedRuns.size >= 20) routedRuns.delete(routedRuns.keys().next().value);
       routedRuns.set(key, route);
     }
@@ -533,7 +542,11 @@ async function drawRoute() {
     $('download').disabled = false;
     loadElevation(route, signal);
   } catch {
-    if (!signal.aborted) $('route-status').textContent = 'Could not create a route. Move a point and try again.';
+    if (!signal.aborted) {
+      $('route-status').textContent = useBrowserRouting
+        ? 'Browser routing could not connect these points. Try points closer to roads or add an intermediate point.'
+        : 'Could not create a route. Move a point and try again.';
+    }
   }
 }
 
@@ -700,4 +713,5 @@ window.addEventListener('drop', event => {
 }, true);
 
 renderPoints();
+$('route-status').textContent = initialRouteStatus;
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map'));

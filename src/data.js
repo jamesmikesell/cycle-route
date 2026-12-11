@@ -176,15 +176,18 @@ export function bikeRoads(map, signal) {
 
 const publicRoadClasses = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'residential', 'unclassified', 'living_street']);
 
-export async function publicRoads(map, signal) {
+export async function roadTileTemplate(signal) {
   const catalog = 'https://tiles.openfreemap.org/planet';
-  const roadTemplate = await cachedTraffic(['road-catalog', catalog], signal, async () => {
+  return cachedTraffic(['road-catalog', catalog], signal, async () => {
     const metadata = await (await request(catalog, signal)).json();
     const template = metadata.tiles?.[0];
     if (typeof template !== 'string') throw new Error('Invalid road tile catalog');
     return template;
   });
+}
 
+export async function publicRoads(map, signal) {
+  const roadTemplate = await roadTileTemplate(signal);
   return visibleTiles(map, 14, (x, y, z) => {
     const url = roadTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
     return cachedTraffic(['road-tile', url], signal, async () => {
